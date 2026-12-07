@@ -110,7 +110,7 @@ function MainApp() {
   }, [activeTab, isAdmin]);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-[Inter,sans-serif] text-slate-900">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 flex flex-col font-[Inter,sans-serif] text-slate-900">
       
       {/* Global Navigation Header */}
       <Navbar
@@ -122,7 +122,7 @@ function MainApp() {
       />
 
       {/* Main Content Body */}
-      <main className="flex-1">
+      <main className="flex-1 w-full max-w-full overflow-x-hidden">
         {activeTab === 'feed' && (
           <PublicFeed
             complaints={allComplaints}
@@ -145,20 +145,22 @@ function MainApp() {
               onOpenReportModal={() => setIsReportModalOpen(true)}
             />
           ) : (
-            <div className="max-w-md mx-auto my-20 p-8 bg-white rounded-2xl border border-slate-200 text-center shadow-lg space-y-4">
-              <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mx-auto">
-                <Shield size={24} />
+            <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
+              <div className="w-full max-w-md mx-auto p-6 sm:p-8 bg-white rounded-2xl border border-slate-200 text-center shadow-lg space-y-4">
+                <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mx-auto">
+                  <Shield size={24} />
+                </div>
+                <h2 className="text-xl font-bold text-slate-900">{t('dash.signInRequired')}</h2>
+                <p className="text-xs text-slate-500">
+                  {t('dash.signInDesc')}
+                </p>
+                <button
+                  onClick={() => handleOpenCitizenAuth('signin')}
+                  className="w-full min-h-[44px] py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center"
+                >
+                  {t('dash.signInBtn')}
+                </button>
               </div>
-              <h2 className="text-xl font-bold text-slate-900">{t('dash.signInRequired')}</h2>
-              <p className="text-xs text-slate-500">
-                {t('dash.signInDesc')}
-              </p>
-              <button
-                onClick={() => handleOpenCitizenAuth('signin')}
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
-              >
-                {t('dash.signInBtn')}
-              </button>
             </div>
           )
         )}
@@ -169,20 +171,22 @@ function MainApp() {
               complaints={allComplaints}
             />
           ) : (
-            <div className="max-w-md mx-auto my-20 p-8 bg-slate-900 text-white rounded-2xl border border-slate-800 text-center shadow-xl space-y-4">
-              <div className="w-12 h-12 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mx-auto border border-red-500/30">
-                <Building2 size={24} />
+            <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
+              <div className="w-full max-w-md mx-auto p-6 sm:p-8 bg-slate-900 text-white rounded-2xl border border-slate-800 text-center shadow-xl space-y-4">
+                <div className="w-12 h-12 rounded-full bg-red-500/20 text-red-400 flex items-center justify-center mx-auto border border-red-500/30">
+                  <Building2 size={24} />
+                </div>
+                <h2 className="text-xl font-bold text-white">{t('auth.restrictedTitle')}</h2>
+                <p className="text-xs text-slate-400">
+                  {t('auth.restrictedDesc')}
+                </p>
+                <button
+                  onClick={handleOpenAdminAuth}
+                  className="w-full min-h-[44px] py-2.5 px-4 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center"
+                >
+                  {t('auth.openOwnerLogin')}
+                </button>
               </div>
-              <h2 className="text-xl font-bold text-white">{t('auth.restrictedTitle')}</h2>
-              <p className="text-xs text-slate-400">
-                {t('auth.restrictedDesc')}
-              </p>
-              <button
-                onClick={handleOpenAdminAuth}
-                className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer"
-              >
-                {t('auth.openOwnerLogin')}
-              </button>
             </div>
           )
         )}
@@ -197,6 +201,7 @@ function MainApp() {
         isOpen={isCitizenAuthOpen}
         initialMode={citizenAuthMode}
         onClose={() => setIsCitizenAuthOpen(false)}
+        onSuccess={() => setActiveTab('citizen-dash')}
       />
 
       <AdminLoginModal
@@ -223,22 +228,23 @@ function MainApp() {
       />
 
       {/* Civic Footer */}
-      <footer className="bg-white border-t border-slate-200 py-8 mt-12 text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-md bg-blue-600 flex items-center justify-center text-white font-bold text-[10px]">
+      <footer className="w-full bg-white border-t border-slate-200 py-8 mt-12 text-xs text-slate-500">
+        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 min-w-0">
+            <div className="w-6 h-6 rounded-md bg-blue-600 flex items-center justify-center text-white font-bold text-[10px] shrink-0">
               CC
             </div>
             <span className="font-bold text-slate-800">CivicConnect AI</span>
-            <span>• Smart Municipal Problem Reporting & Resolution Platform</span>
+            <span className="hidden sm:inline">•</span>
+            <span className="w-full sm:w-auto">Smart Municipal Problem Reporting & Resolution Platform</span>
           </div>
 
-          <div className="flex items-center gap-4 text-slate-400">
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-slate-400">
             <span>Powered by Gemini 3.8 & Firestore</span>
             <span>•</span>
             <button
               onClick={handleOpenAdminAuth}
-              className="text-slate-500 hover:text-slate-800 font-medium"
+              className="text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
             >
               Restricted Admin Entry
             </button>

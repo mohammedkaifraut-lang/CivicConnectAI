@@ -1,5 +1,34 @@
 @import "tailwindcss";
 
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+img,
+video,
+canvas,
+svg,
+iframe {
+  max-width: 100%;
+}
+
+.leaflet-container,
+iframe {
+  width: 100% !important;
+  max-width: 100%;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

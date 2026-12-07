@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import { GoogleGenAI, Type } from '@google/genai';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -59,7 +60,75 @@ function verifyPasswordWithHash(inputPassword: string, salt: string, expectedHex
 const AUTHORIZED_CITIZEN_EMAIL = (process.env.CITIZEN_EMAIL || 'yashdhoke85@gmail.com').trim().toLowerCase();
 const AUTHORIZED_OWNER_EMAIL = (process.env.OWNER_EMAIL || 'mkwebsitedeveloper@gmail.com').trim().toLowerCase();
 
-// Citizen authentication endpoint (strictly validates authorized demo citizen credentials)
+interface CitizenAccountRecord {
+  uid: string;
+  email: string;
+  name: string;
+  citizenId: string;
+  salt: string;
+  passwordHash: string;
+  trustScore: number;
+  createdAt: string;
+}
+
+const CITIZEN_STORE_PATH = path.resolve(__dirname, '.citizen-accounts.json');
+const registeredCitizens = new Map<string, CitizenAccountRecord>();
+
+function generateServerCitizenId(): string {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const digits = '23456789';
+  let id = '';
+  for (let i = 0; i < 4; i++) {
+    id += letters.charAt(Math.floor(Math.random() * letters.length));
+  }
+  for (let i = 0; i < 4; i++) {
+    id += digits.charAt(Math.floor(Math.random() * digits.length));
+  }
+  return id;
+}
+
+function loadRegisteredCitizens(): void {
+  // Always ensure the authorized demo citizen account is registered
+  registeredCitizens.set(AUTHORIZED_CITIZEN_EMAIL, {
+    uid: 'citizen-yashdhoke85',
+    email: AUTHORIZED_CITIZEN_EMAIL,
+    name: 'Yash Dhoke',
+    citizenId: 'YASH0928',
+    salt: CITIZEN_SALT,
+    passwordHash: CITIZEN_PASSWORD_HASH,
+    trustScore: 92,
+    createdAt: '2025-01-15T10:00:00.000Z'
+  });
+
+  try {
+    if (fs.existsSync(CITIZEN_STORE_PATH)) {
+      const raw = fs.readFileSync(CITIZEN_STORE_PATH, 'utf-8');
+      const parsed = JSON.parse(raw) as CitizenAccountRecord[];
+      if (Array.isArray(parsed)) {
+        for (const rec of parsed) {
+          if (rec && rec.email) {
+            registeredCitizens.set(rec.email.trim().toLowerCase(), rec);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load persisted citizen accounts:', err);
+  }
+}
+
+function saveRegisteredCitizens(): void {
+  try {
+    const list = Array.from(registeredCitizens.values());
+    fs.writeFileSync(CITIZEN_STORE_PATH, JSON.stringify(list, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('Could not persist citizen accounts:', err);
+  }
+}
+
+loadRegisteredCitizens();
+
+// Citizen email/password authentication endpoint
 app.post('/api/citizen-auth', (req: Request, res: Response): void => {
   try {
     const { email, password } = req.body;
@@ -67,76 +136,184 @@ app.post('/api/citizen-auth', (req: Request, res: Response): void => {
       res.status(401).json({
         success: false,
         authorized: false,
-        error: 'Invalid citizen email or password.'
+        code: 'auth/wrong-password',
+        error: 'Invalid email or password.'
       });
       return;
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const isEmailAuthorized = normalizedEmail === AUTHORIZED_CITIZEN_EMAIL;
-    const isPasswordValid = verifyPasswordWithHash(
-      password,
-      CITIZEN_SALT,
-      CITIZEN_PASSWORD_HASH,
-      process.env.CITIZEN_PASSWORD
-    );
 
-    if (isEmailAuthorized && isPasswordValid) {
-      const token = issueSessionToken(normalizedEmail, 'citizen');
-      res.json({
-        success: true,
-        authorized: true,
-        token,
-        user: {
-          uid: 'citizen-yashdhoke85',
-          email: normalizedEmail,
-          name: 'Yash Dhoke',
-          role: 'citizen',
-          citizenId: 'YASH0928',
-          trustScore: 92
-        }
+    // Keep Citizen and Owner/Admin authentication strictly separate
+    if (normalizedEmail === AUTHORIZED_OWNER_EMAIL) {
+      res.status(401).json({
+        success: false,
+        authorized: false,
+        code: 'auth/wrong-password',
+        error: 'Invalid email or password.'
       });
       return;
     }
 
-    res.status(401).json({
-      success: false,
-      authorized: false,
-      error: 'Invalid citizen email or password.'
+    const citizenRecord = registeredCitizens.get(normalizedEmail);
+    if (!citizenRecord) {
+      res.status(404).json({
+        success: false,
+        authorized: false,
+        code: 'auth/user-not-found',
+        error: 'Account not found. Please register first.'
+      });
+      return;
+    }
+
+    const isPasswordValid = verifyPasswordWithHash(
+      password,
+      citizenRecord.salt,
+      citizenRecord.passwordHash,
+      normalizedEmail === AUTHORIZED_CITIZEN_EMAIL ? process.env.CITIZEN_PASSWORD : undefined
+    );
+
+    if (!isPasswordValid) {
+      res.status(401).json({
+        success: false,
+        authorized: false,
+        code: 'auth/wrong-password',
+        error: 'Invalid email or password.'
+      });
+      return;
+    }
+
+    const token = issueSessionToken(normalizedEmail, 'citizen');
+    res.json({
+      success: true,
+      authorized: true,
+      token,
+      user: {
+        uid: citizenRecord.uid,
+        email: citizenRecord.email,
+        name: citizenRecord.name,
+        role: 'citizen',
+        citizenId: citizenRecord.citizenId,
+        trustScore: citizenRecord.trustScore
+      }
     });
   } catch {
     res.status(401).json({
       success: false,
       authorized: false,
-      error: 'Invalid citizen email or password.'
+      code: 'auth/wrong-password',
+      error: 'Invalid email or password.'
     });
   }
 });
 
-// Citizen Google Sign-In email verification endpoint
+// Citizen registration endpoint (allows citizens to register with email and password)
+app.post('/api/citizen-register', (req: Request, res: Response): void => {
+  try {
+    const { email, password, name, uid, citizenId, firebaseVerified } = req.body;
+    if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || password.length < 6) {
+      res.status(400).json({
+        success: false,
+        authorized: false,
+        code: 'auth/invalid-credential',
+        error: 'Invalid email or password.'
+      });
+      return;
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (normalizedEmail === AUTHORIZED_OWNER_EMAIL) {
+      res.status(403).json({
+        success: false,
+        authorized: false,
+        code: 'auth/operation-not-allowed',
+        error: 'Invalid email or password.'
+      });
+      return;
+    }
+
+    const existing = registeredCitizens.get(normalizedEmail);
+    if (existing && !firebaseVerified && normalizedEmail !== AUTHORIZED_CITIZEN_EMAIL) {
+      res.status(409).json({
+        success: false,
+        authorized: false,
+        code: 'auth/email-already-in-use',
+        error: 'An account with this email already exists. Please sign in.'
+      });
+      return;
+    }
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    const passwordHash = crypto.scryptSync(password, salt, 32).toString('hex');
+    const cleanName = typeof name === 'string' && name.trim() ? name.trim() : (existing?.name || normalizedEmail.split('@')[0]);
+
+    const newRecord: CitizenAccountRecord = {
+      uid: (typeof uid === 'string' && uid.trim()) || existing?.uid || `citizen-${crypto.randomBytes(6).toString('hex')}`,
+      email: normalizedEmail,
+      name: cleanName,
+      citizenId: (typeof citizenId === 'string' && citizenId.trim()) || existing?.citizenId || (normalizedEmail === AUTHORIZED_CITIZEN_EMAIL ? 'YASH0928' : generateServerCitizenId()),
+      salt,
+      passwordHash,
+      trustScore: existing?.trustScore ?? 92,
+      createdAt: existing?.createdAt || new Date().toISOString()
+    };
+
+    registeredCitizens.set(normalizedEmail, newRecord);
+    saveRegisteredCitizens();
+
+    const token = issueSessionToken(normalizedEmail, 'citizen');
+    res.json({
+      success: true,
+      authorized: true,
+      token,
+      user: {
+        uid: newRecord.uid,
+        email: newRecord.email,
+        name: newRecord.name,
+        role: 'citizen',
+        citizenId: newRecord.citizenId,
+        trustScore: newRecord.trustScore
+      }
+    });
+  } catch {
+    res.status(400).json({
+      success: false,
+      authorized: false,
+      error: 'Invalid email or password.'
+    });
+  }
+});
+
+// Citizen Google Sign-In session endpoint
 app.post('/api/citizen-google-verify', (req: Request, res: Response): void => {
-  const { email } = req.body;
+  const { email, name, uid } = req.body;
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-  if (normalizedEmail !== AUTHORIZED_CITIZEN_EMAIL) {
+  if (!normalizedEmail || normalizedEmail === AUTHORIZED_OWNER_EMAIL) {
     res.status(401).json({
       success: false,
       authorized: false,
-      error: 'Invalid citizen email or password.'
+      error: 'Invalid email or password.'
     });
     return;
   }
+
+  const existing = registeredCitizens.get(normalizedEmail);
+  const citizenId = existing?.citizenId || (normalizedEmail === AUTHORIZED_CITIZEN_EMAIL ? 'YASH0928' : generateServerCitizenId());
+  const citizenName = (typeof name === 'string' && name.trim()) || existing?.name || (normalizedEmail === AUTHORIZED_CITIZEN_EMAIL ? 'Yash Dhoke' : normalizedEmail.split('@')[0]);
+  const citizenUid = (typeof uid === 'string' && uid.trim()) || existing?.uid || `citizen-${crypto.randomBytes(6).toString('hex')}`;
+
   const token = issueSessionToken(normalizedEmail, 'citizen');
   res.json({
     success: true,
     authorized: true,
     token,
     user: {
-      uid: 'citizen-yashdhoke85',
+      uid: citizenUid,
       email: normalizedEmail,
-      name: 'Yash Dhoke',
+      name: citizenName,
       role: 'citizen',
-      citizenId: 'YASH0928',
-      trustScore: 92
+      citizenId,
+      trustScore: existing?.trustScore ?? 92
     }
   });
 });

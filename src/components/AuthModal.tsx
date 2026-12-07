@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { X, Mail, Lock, User, Sparkles, AlertCircle, ArrowRight } from 'lucide-react';
@@ -7,12 +7,14 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'signin' | 'signup';
+  onSuccess?: () => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
-  initialMode = 'signin'
+  initialMode = 'signin',
+  onSuccess
 }) => {
   const { signInWithEmail, signUpWithEmail, signInWithGoogle } = useAuth();
   const { language, t } = useLanguage();
@@ -22,6 +24,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setError(null);
+    }
+  }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
 
@@ -33,15 +42,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       if (mode === 'signup') {
         if (!name.trim()) {
-          throw new Error('Invalid citizen email or password.');
+          throw new Error('Invalid email or password.');
         }
         await signUpWithEmail(email.trim(), password, name.trim());
       } else {
         await signInWithEmail(email.trim(), password);
       }
+      onSuccess?.();
       onClose();
-    } catch {
-      setError('Invalid citizen email or password.');
+    } catch (err: any) {
+      setError(err?.message || 'Invalid email or password.');
     } finally {
       setIsSubmitting(false);
     }
@@ -52,9 +62,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsSubmitting(true);
     try {
       await signInWithGoogle();
+      onSuccess?.();
       onClose();
-    } catch {
-      setError('Invalid citizen email or password.');
+    } catch (err: any) {
+      if (err?.code === 'auth/popup-closed-by-user') {
+        setError(null);
+      } else {
+        setError(err?.message || 'Invalid email or password.');
+      }
     } finally {
       setIsSubmitting(false);
     }
